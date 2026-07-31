@@ -1,0 +1,132 @@
+{
+  "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PANEL",
+  "meta": {
+    "version": "PTDL_v2",
+    "update_url": "https://raw.githubusercontent.com/BeamMP-pyrodactyl-egg/main/egg-beam-m-p-server.json"
+  },
+  "exported_at": "2026-07-29T00:00:00+00:00",
+  "name": "BeamMP Server",
+  "author": "you@example.com",
+  "uuid": "b2d31a78-c0f9-4f72-b3a4-77c1a3f8e921",
+  "description": "BeamMP multiplayer server for BeamNG.drive. Includes SIGTERM-to-SIGINT wrapper for clean shutdown via Pterodactyl/Pelican panel.",
+  "features": null,
+  "docker_images": {
+    "Debian": "ghcr.io/parkervcp/yolks:debian"
+  },
+  "file_denylist": [],
+  "startup": "exec ./wrapper.sh",
+  "config": {
+    "files": "{}",
+    "startup": "{\r\n    \"done\": \"[INFO] Vehicle data network online\"\r\n}",
+    "logs": "{}",
+    "stop": "^C"
+  },
+  "scripts": {
+    "installation": {
+      "script": "#!/bin/bash\r\n# BeamMP-Server Installation Script — with SIGTERM wrapper fix\r\nmkdir -p /mnt/server\r\ncd /mnt/server\r\n\r\n# ---------- 1. Write the SIGTERM-to-SIGINT wrapper ----------\r\ncat > wrapper.sh <<'WRAPPER_EOF'\r\n#!/bin/bash\r\nset -e\r\n_term() {\r\n    echo \"[wrapper] Caught SIGTERM. Forwarding SIGINT to BeamMP-Server (PID $server_pid)...\"\r\n    kill -INT \"$server_pid\" 2>/dev/null || true\r\n    for i in $(seq 1 30); do\r\n        kill -0 \"$server_pid\" 2>/dev/null || break\r\n        sleep 1\r\n    done\r\n    if kill -0 \"$server_pid\" 2>/dev/null; then\r\n        echo \"[wrapper] Server did not exit cleanly. Forcing...\"\r\n        kill -TERM \"$server_pid\" 2>/dev/null || true\r\n        sleep 2\r\n        kill -KILL \"$server_pid\" 2>/dev/null || true\r\n    fi\r\n    exit 0\r\n}\r\n_int() {\r\n    echo \"[wrapper] Caught SIGINT. Forwarding...\"\r\n    kill -INT \"$server_pid\" 2>/dev/null || true\r\n    wait \"$server_pid\" 2>/dev/null || true\r\n    exit 0\r\n}\r\ntrap _term TERM\r\ntrap _int INT\r\necho \"[wrapper] Starting BeamMP-Server...\"\r\n./BeamMP-Server &\r\nserver_pid=$!\r\nwait \"$server_pid\"\r\nexit $?\r\nWRAPPER_EOF\r\nchmod +x wrapper.sh\r\necho \"✓ wrapper.sh installed\"\r\n\r\n# ---------- 2. Determine architecture ----------\r\nMATCH=$([[ \"$(uname -m)\" == \"x86_64\" ]] && echo \"Server.debian.12.x86_64\" || echo \"Server.debian.12.arm64\")\r\n\r\n# ---------- 3. Pick version ----------\r\nLATEST_JSON=$(curl --silent \"https://api.github.com/repos/BeamMP/BeamMP-Server/releases/latest\")\r\nRELEASES=$(curl --silent \"https://api.github.com/repos/BeamMP/BeamMP-Server/releases\")\r\n\r\nif [ -z \"${VERSION}\" ] || [ \"${VERSION}\" == \"latest\" ]; then\r\n    echo \"Using latest BeamMP server version\"\r\n    DOWNLOAD_URL=$(echo ${LATEST_JSON} | jq .assets | jq -r .[].browser_download_url | grep -i \"${MATCH}\" | head -1)\r\nelse\r\n    echo \"Chosen version: ${VERSION}. Verifying...\"\r\n    VERSION_CHECK=$(echo ${RELEASES} | jq -r --arg VERSION \"${VERSION}\" '.[] | select(.tag_name==$VERSION) | .tag_name')\r\n    if [ \"${VERSION}\" == \"${VERSION_CHECK}\" ]; then\r\n        DOWNLOAD_URL=$(echo ${RELEASES} | jq -r --arg VERSION \"${VERSION}\" '.[] | select(.tag_name==$VERSION) | .assets[].browser_download_url' | grep -i \"${MATCH}\" | head -1)\r\n    else\r\n        echo \"Invalid version. Defaulting to latest.\"\r\n        DOWNLOAD_URL=$(echo ${LATEST_JSON} | jq .assets | jq -r .[].browser_download_url | grep -i \"${MATCH}\" | head -1)\r\n    fi\r\nfi\r\n\r\n# ---------- 4. Download BeamMP-Server binary ----------\r\necho \"Downloading: ${DOWNLOAD_URL}\"\r\nrm -f BeamMP-Server\r\ncurl -sSL \"${DOWNLOAD_URL}\" -o BeamMP-Server || { echo \"Download failed\"; exit 1; }\r\nchmod +x BeamMP-Server\r\n\r\n# ---------- 5. Pre-write ServerConfig.toml (panel will edit it on every restart) ----------\r\ncat > ServerConfig.toml <<'TOML_EOF'\r\n[General]\r\nName = 'BeamMP Server'\r\nPort = 30814\r\nAuthKey = ''\r\nLogChat = true\r\nTags = 'Freeroam'\r\nDebug = false\r\nPrivate = true\r\nMaxCars = 1\r\nMaxPlayers = 8\r\nMap = '/levels/gridmap_v2/info.json'\r\nDescription = 'BeamMP Default Description'\r\nResourceFolder = 'Resources'\r\n[Misc]\r\nImScaredOfUpdates = false\r\nSendErrorsShowMessage = true\r\nSendErrors = true\r\nTOML_EOF\r\n\r\n# ---------- 6. Ensure liblua5.3 is installed (BeamMP-Server runtime dep) ----------\r\napt-get update -qq && apt-get install -y -qq liblua5.3-0 curl jq 2>/dev/null || true\r\n\r\necho \"-----------------------------------------\"\r\necho \"BeamMP-Server installation complete!\"\r\necho \"-----------------------------------------\"",
+      "container": "ghcr.io/parkervcp/installers:debian",
+      "entrypoint": "bash"
+    }
+  },
+  "variables": [
+    {
+      "name": "Server Name",
+      "description": "The name shown in the server browser.",
+      "env_variable": "SERVER_NAME",
+      "default_value": "BeamMP Server",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:128",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Server Description",
+      "description": "Sets the server description shown in the server browser.",
+      "env_variable": "DESCRIPTION",
+      "default_value": "BeamMP Default Description",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:128",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "BeamMP Server Version",
+      "description": "The version to install. Examples: v3.9.3, latest",
+      "env_variable": "VERSION",
+      "default_value": "latest",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:16",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Authentication Key",
+      "description": "Your BeamMP AuthKey from https://keymaster.beammp.com",
+      "env_variable": "AUTHKEY",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:128",
+      "sort": null,
+      "field_type": "password"
+    },
+    {
+      "name": "Max Players",
+      "description": "Maximum number of players allowed.",
+      "env_variable": "MAX_PLAYERS",
+      "default_value": "8",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|min:1|max:100",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Max Cars",
+      "description": "Maximum cars per player.",
+      "env_variable": "MAX_CARS",
+      "default_value": "1",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|integer|min:1|max:10",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Map",
+      "description": "Stock map (e.g. /levels/gridmap_v2/info.json). See BeamMP wiki for full list.",
+      "env_variable": "MAP",
+      "default_value": "/levels/gridmap_v2/info.json",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|max:128",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Private",
+      "description": "Whether the server should be private.",
+      "env_variable": "PRIVATE",
+      "default_value": "false",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "sort": null,
+      "field_type": "text"
+    },
+    {
+      "name": "Log Chat",
+      "description": "Enable in-game chat logging.",
+      "env_variable": "LOGCHAT",
+      "default_value": "true",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "required|string|in:true,false",
+      "sort": null,
+      "field_type": "text"
+    }
+  ]
+}
