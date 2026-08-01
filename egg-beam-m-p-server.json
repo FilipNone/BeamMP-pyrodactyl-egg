@@ -19,7 +19,7 @@
     "files": "{}",
     "startup": "{\r\n    \"done\": \"[INFO] Vehicle data network online\"\r\n}",
     "logs": "{}",
-    "stop": "^C"
+    "stop": "exit"
   },
   "scripts": {
     "installation": {
@@ -47,7 +47,7 @@
       "default_value": "BeamMP Default Description",
       "user_viewable": true,
       "user_editable": true,
-      "rules": "required|string|max:128",
+      "rules": "required|string|max:512",
       "sort": null,
       "field_type": "text"
     },
